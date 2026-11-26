@@ -1,69 +1,512 @@
-import Image from "next/image";
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabaseClient';
+import {
+  DEPT_KEYS,
+  DEVICE_ID_KEYS,
+  DEVICE_NAME_KEYS,
+  INSPECTOR_KEYS,
+  optionsOf,
+  pick,
+  statsOf,
+  statusOf,
+  type DeviceRow,
+} from '@/lib/ledger';
+import LoginScreen from '@/components/LoginScreen';
+import ChangePasswordDialog from '@/components/ChangePasswordDialog';
+import PhotoViewer from '@/components/PhotoViewer';
+import StatsBoard from '@/components/StatsBoard';
+import DeviceTable from '@/components/DeviceTable';
+import DeviceDrawer from '@/components/DeviceDrawer';
+import ImportDialog from '@/components/ImportDialog';
+
+type TabKey = 'all' | 'expired' | 'soon' | 'ok';
+
+const RANK: Record<string, number> = { expired: 0, soon: 1, ok: 2, unknown: 3 };
+
+function errorMessageOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  if (error instanceof Error) return error.message;
+  return '请求失败，请稍后重试。';
+}
+
+function FullScreenLoader() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex flex-col items-center gap-3 text-slate-500">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+        <p className="text-sm">正在检查登录状态…</p>
+      </div>
+    </div>
+  );
+}
+
+function TableSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-4">
+        <div className="h-4 w-24 animate-pulse rounded bg-slate-200/70" />
+      </div>
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div key={index} className="flex items-center gap-4 border-b border-slate-100 px-5 py-4 last:border-0">
+          <div className="h-9 w-9 shrink-0 animate-pulse rounded-lg bg-slate-100" />
+          <div className="flex-1 space-y-2">
+            <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+            <div className="h-3 w-1/5 animate-pulse rounded bg-slate-100" />
+          </div>
+          <div className="hidden h-3 w-20 animate-pulse rounded bg-slate-100 sm:block" />
+          <div className="hidden h-3 w-20 animate-pulse rounded bg-slate-100 lg:block" />
+          <div className="h-6 w-16 animate-pulse rounded-full bg-slate-100" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [rows, setRows] = useState<DeviceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+
+  const [tab, setTab] = useState<TabKey>('all');
+  const [dept, setDept] = useState('');
+  const [inspector, setInspector] = useState('');
+  const [keyword, setKeyword] = useState('');
+
+  const [selected, setSelected] = useState<DeviceRow | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  // getSession 与 INITIAL_SESSION 可能各回调一次，用 access_token 去重，避免重复拉数据
+  const applySession = useCallback((next: Session | null) => {
+    setSession((previous) => {
+      if (previous === next) return previous;
+      if (previous && next && previous.access_token === next.access_token) return previous;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) applySession(data.session);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      applySession(nextSession);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [applySession]);
+
+  const loadRows = useCallback(async () => {
+    try {
+      const { data, error: queryError } = await supabase.from('ledger').select('*');
+      if (queryError) {
+        const code = (queryError as { code?: string }).code ?? '';
+        if (code === 'PGRST301' || /jwt expired|invalid jwt/i.test(queryError.message)) {
+          await supabase.auth.signOut({ scope: 'local' });
+          setSession(null);
+          return;
+        }
+        throw queryError;
+      }
+
+      const list = Array.isArray(data) ? (data as DeviceRow[]) : [];
+      setRows(list);
+      setUpdatedAt(new Date());
+      setError(null);
+    } catch (err) {
+      setError(errorMessageOf(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    // 首次登录/恢复会话后拉取台账；setState 都发生在 await 之后
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadRows();
+  }, [session, loadRows]);
+
+  const stats = useMemo(() => statsOf(rows), [rows]);
+  const deptOptions = useMemo(() => optionsOf(rows, DEPT_KEYS), [rows]);
+  const inspectorOptions = useMemo(() => optionsOf(rows, INSPECTOR_KEYS), [rows]);
+
+  const visibleRows = useMemo(() => {
+    const query = keyword.trim().toLowerCase();
+
+    return rows
+      .filter((row) => {
+        if (tab !== 'all' && statusOf(row).tone !== tab) return false;
+
+        const rowDept = pick(row, DEPT_KEYS) ?? '';
+        if (dept && rowDept !== dept) return false;
+
+        const rowInspector = pick(row, INSPECTOR_KEYS) ?? '';
+        if (inspector && rowInspector !== inspector) return false;
+
+        if (query) {
+          const haystack = `${pick(row, DEVICE_NAME_KEYS) ?? ''} ${pick(row, DEVICE_ID_KEYS) ?? ''}`.toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => RANK[statusOf(a).tone] - RANK[statusOf(b).tone]);
+  }, [rows, tab, dept, inspector, keyword]);
+
+  const email = session?.user.email ?? '已登录用户';
+  const initial = email.slice(0, 1).toUpperCase();
+  const hasFilters = Boolean(dept || inspector || keyword.trim());
+
+  const tabs: Array<{ key: TabKey; label: string; count: number }> = [
+    { key: 'all', label: '全部', count: stats.total },
+    { key: 'expired', label: '过期', count: stats.expired },
+    { key: 'soon', label: '临期', count: stats.soon },
+    { key: 'ok', label: '正常', count: stats.ok },
+  ];
+
+  const updatedLabel = updatedAt
+    ? `更新于 ${updatedAt.toLocaleTimeString('zh-CN', { hour12: false })}`
+    : '尚未加载';
+
+  const handleSignedIn = (nextSession: Session) => {
+    applySession(nextSession);
+    setLoading(true);
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    void loadRows();
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // 网络异常时仍然清理本地界面状态
+    }
+    setSession(null);
+    setRows([]);
+    setSelected(null);
+    setDrawerOpen(false);
+    setImportOpen(false);
+    setPwdOpen(false);
+    setPhotoUrl(null);
+    setSigningOut(false);
+  };
+
+  const clearFilters = () => {
+    setDept('');
+    setInspector('');
+    setKeyword('');
+  };
+
+  if (session === undefined) return <FullScreenLoader />;
+  if (!session) return <LoginScreen onSuccess={handleSignedIn} />;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
+                宝钢除尘特种设备台账
+              </h1>
+              <p className="truncate text-xs text-slate-500">到期看板 · Supabase 实时数据</p>
+            </div>
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="hidden text-xs text-slate-400 lg:inline">{updatedLabel}</span>
+            <div className="hidden items-center gap-2 md:flex">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600">
+                {initial}
+              </span>
+              <span className="max-w-[180px] truncate text-xs text-slate-500">{email}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPwdOpen(true)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              修改密码
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {signingOut ? '退出中…' : '退出登录'}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+      </header>
+
+      <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-5">
+          {error ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-2">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v5m0 3h.01" />
+                </svg>
+                <div className="min-w-0">
+                  <p className="font-medium">数据加载失败</p>
+                  <p className="mt-0.5 break-all text-xs text-red-600/90">{error}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRefresh}
+                className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100 sm:ml-auto"
+              >
+                重试
+              </button>
+            </div>
+          ) : null}
+
+          <StatsBoard stats={stats} loading={loading} />
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+              <div className="flex shrink-0 gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1">
+                {tabs.map((item) => {
+                  const active = tab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setTab(item.key)}
+                      className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                        active
+                          ? 'bg-white text-blue-600 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      {item.label}
+                      <span className="ml-1.5 text-[11px] opacity-70">{item.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <select
+                  value={dept}
+                  onChange={(event) => setDept(event.target.value)}
+                  aria-label="按使用部门筛选"
+                  className="min-w-[130px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                >
+                  <option value="">使用部门</option>
+                  {deptOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={inspector}
+                  onChange={(event) => setInspector(event.target.value)}
+                  aria-label="按责任点检筛选"
+                  className="min-w-[130px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                >
+                  <option value="">责任点检</option>
+                  {inspectorOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="relative min-w-[180px] flex-1">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    value={keyword}
+                    onChange={(event) => setKeyword(event.target.value)}
+                    placeholder="搜索设备名称 / 编号"
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  disabled={refreshing || loading}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <path d="M20 11a8 8 0 1 0-.7 4.5" />
+                    <path d="M20 4v7h-7" />
+                  </svg>
+                  刷新
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
+                >
+                  批量导入
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected(null);
+                    setDrawerOpen(true);
+                  }}
+                  className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+                >
+                  新增设备
+                </button>
+
+                <span className="whitespace-nowrap text-xs text-slate-400">共 {visibleRows.length} 条</span>
+              </div>
+            </div>
+
+            {hasFilters ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <span>筛选：</span>
+                {dept ? <span className="rounded-full bg-slate-100 px-2 py-0.5">部门 {dept}</span> : null}
+                {inspector ? (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5">点检 {inspector}</span>
+                ) : null}
+                {keyword.trim() ? (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5">关键词 {keyword.trim()}</span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="ml-1 font-medium text-blue-600 transition hover:text-blue-700"
+                >
+                  清除
+                </button>
+                <span className="ml-auto text-slate-400">共 {visibleRows.length} 条</span>
+              </div>
+            ) : null}
+          </section>
+
+          {loading ? (
+            <TableSkeleton />
+          ) : (
+            <DeviceTable
+              data={visibleRows}
+              onView={(row) => {
+                setSelected(row);
+                setDrawerOpen(true);
+              }}
+              onPhoto={setPhotoUrl}
+              emptyTitle={rows.length === 0 ? '未查询到数据' : '没有符合条件的设备'}
+              emptyHint={
+                rows.length === 0
+                  ? 'ledger 表中暂无设备记录，请先在 Supabase 导入数据后点击刷新。'
+                  : '试试切换筛选条件、使用部门或清空搜索关键词。'
+              }
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />
+              已过期
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+              30 天内到期
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              检验有效
+            </span>
+            <span className="sm:ml-auto">整机状态取三类检验中最紧急的一项</span>
+          </div>
+
+          <p className="text-center text-xs text-slate-400">数据来源：Supabase · ledger 表</p>
         </div>
       </main>
+
+      {drawerOpen ? (
+        <DeviceDrawer
+          device={selected}
+          mode={selected ? 'edit' : 'create'}
+          onClose={() => {
+            setDrawerOpen(false);
+            setSelected(null);
+          }}
+          onRefresh={loadRows}
+        />
+      ) : null}
+      {importOpen ? <ImportDialog onClose={() => setImportOpen(false)} onRefresh={loadRows} /> : null}
+      {pwdOpen ? <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} /> : null}
+      <PhotoViewer url={photoUrl} onClose={() => setPhotoUrl(null)} />
     </div>
   );
 }
