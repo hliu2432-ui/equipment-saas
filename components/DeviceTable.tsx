@@ -3,7 +3,7 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import {
   DEVICE_NAME_KEYS,
-  DEVICE_ID_KEYS,
+  DEVICE_NO_KEYS,
   GAUGE_DATE_KEYS,
   TANK_DATE_KEYS,
   UPDATED_KEYS,
@@ -35,7 +35,7 @@ export type DeviceTableProps = {
 type DecoratedRow = {
   row: DeviceRow;
   name: string;
-  deviceId: string;
+  deviceNo: string;
   updated: { date: string; time: string };
   tank: DateInfo;
   valve: DateInfo;
@@ -201,7 +201,7 @@ export default function DeviceTable({
       data.map((row) => ({
         row,
         name: pick(row, DEVICE_NAME_KEYS) ?? '未命名设备',
-        deviceId: pick(row, DEVICE_ID_KEYS) ?? '—',
+        deviceNo: pick(row, DEVICE_NO_KEYS) ?? '—',
         updated: formatUpdated(pick(row, UPDATED_KEYS)),
         tank: infoOf(pick(row, TANK_DATE_KEYS)),
         valve: infoOf(pick(row, VALVE_DATE_KEYS)),
@@ -251,7 +251,7 @@ export default function DeviceTable({
           <tbody className="divide-y divide-slate-100">
             {decorated.map((item, index) => (
               <tr
-                key={item.row.id ?? `${item.deviceId}-${index}`}
+                key={item.row.id ?? `${item.deviceNo}-${index}`}
                 tabIndex={0}
                 title="点击查看 / 编辑设备"
                 onClick={() => onView(item.row)}
@@ -275,7 +275,7 @@ export default function DeviceTable({
                           {item.type.label}
                         </span>
                       </div>
-                      <p className="mt-0.5 font-mono text-xs text-slate-400">{item.deviceId}</p>
+                      <p className="mt-0.5 font-mono text-xs text-slate-400">{item.deviceNo}</p>
                     </div>
                   </div>
                 </td>
@@ -314,7 +314,7 @@ export default function DeviceTable({
       {/* 移动端 */}
       <ul className="divide-y divide-slate-100 md:hidden">
         {decorated.map((item, index) => (
-          <li key={item.row.id ?? `${item.deviceId}-${index}`}>
+          <li key={item.row.id ?? `${item.deviceNo}-${index}`}>
             <div
               role="button"
               tabIndex={0}
@@ -332,7 +332,7 @@ export default function DeviceTable({
                       {item.type.label}
                     </span>
                   </div>
-                  <p className="mt-0.5 font-mono text-xs text-slate-500">{item.deviceId}</p>
+                  <p className="mt-0.5 font-mono text-xs text-slate-500">{item.deviceNo}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <StatusBadge status={item.status} />

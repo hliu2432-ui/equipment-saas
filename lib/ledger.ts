@@ -6,7 +6,6 @@ export type DeviceRow = {
   id?: string | number | null;
   device_type?: string | null;
   device_name?: string | null;
-  device_id?: string | null;
   device_no?: string | null;
   device_code?: string | null;
   updated_at?: string | null;
@@ -58,14 +57,7 @@ export const GAUGE_DATE_KEYS = [
   'gauge_inspect_date',
 ];
 export const DEVICE_NAME_KEYS = ['device_name', 'equipment_name', 'equip_name', 'name'];
-export const DEVICE_ID_KEYS = [
-  'device_id',
-  'device_no',
-  'device_code',
-  'device_number',
-  'equipment_no',
-  'equipment_id',
-];
+export const DEVICE_NO_KEYS = ['device_no', 'device_code', 'device_number', 'equipment_no'];
 export const UPDATED_KEYS = ['updated_at', 'update_time', 'updated_time', 'modify_time'];
 export const DEPT_KEYS = ['use_dept', 'department', 'dept', 'use_department'];
 export const INSPECTOR_KEYS = ['inspector', 'checker', 'responsible_person'];

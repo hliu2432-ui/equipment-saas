@@ -10,7 +10,6 @@ export type DeviceRecord = {
   id?: string | number | null;
   device_type?: string | null;
   device_name?: string | null;
-  device_id?: string | null;
   device_no?: string | null;
   device_code?: string | null;
   updated_at?: string | null;
@@ -57,7 +56,7 @@ const DEVICE_NO_FIELD: FieldDef = {
   key: 'device_no',
   label: '设备编号',
   required: true,
-  aliases: ['device_id', 'device_no', 'device_code', 'device_number'],
+  aliases: ['device_no', 'device_code', 'device_number'],
   placeholder: '如：630183M11',
 };
 

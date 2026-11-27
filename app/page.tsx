@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 import {
   DEPT_KEYS,
-  DEVICE_ID_KEYS,
+  DEVICE_NO_KEYS,
   DEVICE_NAME_KEYS,
   INSPECTOR_KEYS,
   optionsOf,
@@ -164,7 +164,7 @@ export default function Home() {
         if (inspector && rowInspector !== inspector) return false;
 
         if (query) {
-          const haystack = `${pick(row, DEVICE_NAME_KEYS) ?? ''} ${pick(row, DEVICE_ID_KEYS) ?? ''}`.toLowerCase();
+          const haystack = `${pick(row, DEVICE_NAME_KEYS) ?? ''} ${pick(row, DEVICE_NO_KEYS) ?? ''}`.toLowerCase();
           if (!haystack.includes(query)) return false;
         }
 

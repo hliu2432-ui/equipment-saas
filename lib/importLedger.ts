@@ -149,13 +149,13 @@ export function buildImportPreviewFromTable(table: string[][]): ImportPreview {
     });
 
     const name = payload.device_name;
-    const deviceId = payload.device_id;
+    const deviceNo = payload.device_no;
 
     if (typeof name !== 'string' || !name) {
       skipped.push({ line: lineIndex + 1, reason: '设备名称为空' });
       continue;
     }
-    if (typeof deviceId !== 'string' || !deviceId) {
+    if (typeof deviceNo !== 'string' || !deviceNo) {
       skipped.push({ line: lineIndex + 1, reason: '设备编号为空' });
       continue;
     }

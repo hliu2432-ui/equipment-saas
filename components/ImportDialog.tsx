@@ -277,7 +277,7 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
                           {String(row.device_name ?? '—')}
                         </td>
                         <td className="px-3 py-2 font-mono text-xs text-slate-500">
-                          {String(row.device_id ?? '—')}
+                          {String(row.device_no ?? '—')}
                         </td>
                         <td className="px-3 py-2 text-xs text-slate-500">
                           {row.device_type === 'pressure' ? '简单压力容器' : '特种设备'}

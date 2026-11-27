@@ -12,7 +12,7 @@ export type ImportField = {
 /** 表单字段 → 数据库列（新增/导入时使用） */
 export const INSERT_COLUMNS: Record<string, string> = {
   device_name: 'device_name',
-  device_no: 'device_id',
+  device_no: 'device_no',
   device_type: 'device_type',
   equip_status: 'equip_status',
   reg_code: 'reg_code',
@@ -48,7 +48,7 @@ export const IMPORT_FIELDS: ImportField[] = [
   {
     key: 'device_no',
     label: '设备编号',
-    aliases: ['设备编号', '设备号', '编号', 'device_id', 'device_no', 'device_code', 'device_number'],
+    aliases: ['设备编号', '设备号', '编号', 'device_no', 'device_code', 'device_number'],
   },
   { key: 'device_type', label: '设备种类', aliases: ['设备种类', '设备类型', '类型', 'device_type'], kind: 'type' },
   {
