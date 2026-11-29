@@ -109,11 +109,8 @@ export default function Home() {
 
   const loadRows = useCallback(async () => {
     try {
-      const { data, error: queryError } = await supabase
-        .from('ledger')
-        .select(
-          'id, device_no, device_name, install_addr, use_dept, device_type, device_variety, tank_date, safety_valve_date, pressure_gauge_date, equip_status, inspector, category, factory, reg_code, use_cert_no, manufacture_date, design_life, commission_date, tank_service_std, valve_service_std, gauge_service_std, inlet_dn, outlet_dn, outlet_length, frost_protection, updated_at',
-        );
+      // 只取整张表，不做任何字段筛选、行过滤或用户条件
+      const { data, error: queryError } = await supabase.from('ledger').select('*');
 
       if (queryError) {
         const code = (queryError as { code?: string }).code ?? '';
@@ -125,7 +122,12 @@ export default function Home() {
         throw queryError;
       }
 
-      setRows(Array.isArray(data) ? (data as DeviceRow[]) : []);
+      const list = Array.isArray(data) ? (data as DeviceRow[]) : [];
+      if (list.length === 0) {
+        console.warn('[ledger] select("*") 返回 0 行，请检查表数据与 RLS。');
+      }
+
+      setRows(list);
       setUpdatedAt(new Date());
       setError(null);
     } catch (err) {
@@ -456,7 +458,7 @@ export default function Home() {
               emptyTitle={rows.length === 0 ? '未查询到数据' : '没有符合条件的设备'}
               emptyHint={
                 rows.length === 0
-                  ? 'ledger 表中暂无设备记录，请先登录后确认 RLS 读取策略。'
+                  ? '已登录但查询返回 0 条：请检查 ledger 的 RLS SELECT 策略是否对 authenticated 生效。'
                   : '试试切换筛选条件、使用部门或清空搜索关键词。'
               }
             />
