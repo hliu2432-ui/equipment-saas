@@ -2,16 +2,34 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { INSERT_COLUMNS } from '../lib/deviceSchema';
 
 /* ------------------------------ 类型 ------------------------------ */
 
 export type DeviceRecord = {
   id?: string | number | null;
-  device_type?: string | null;
-  device_name?: string | null;
   device_no?: string | null;
-  device_code?: string | null;
+  device_name?: string | null;
+  install_addr?: string | null;
+  use_dept?: string | null;
+  device_type?: string | null;
+  device_variety?: string | null;
+  tank_date?: string | null;
+  safety_valve_date?: string | null;
+  pressure_gauge_date?: string | null;
+  equip_status?: string | null;
+  inspector?: string | null;
+  reg_code?: string | null;
+  use_cert_no?: string | null;
+  manufacture_date?: string | null;
+  design_life?: string | null;
+  commission_date?: string | null;
+  tank_service_std?: string | null;
+  valve_service_std?: string | null;
+  gauge_service_std?: string | null;
+  inlet_dn?: string | null;
+  outlet_dn?: string | null;
+  outlet_length?: string | null;
+  frost_protection?: string | null;
   updated_at?: string | null;
   [key: string]: unknown;
 };
@@ -32,178 +50,75 @@ type FieldDef = {
   required?: boolean;
   full?: boolean;
   options?: string[];
-  aliases?: string[];
   placeholder?: string;
-};
-
-type SectionDef = {
-  id: string;
-  title: string;
-  fields: FieldDef[];
 };
 
 /* ----------------------------- 字段配置 ----------------------------- */
 
-const DEVICE_NAME_FIELD: FieldDef = {
-  key: 'device_name',
-  label: '设备名称',
-  required: true,
-  aliases: ['device_name', 'equipment_name', 'equip_name', 'name'],
-  placeholder: '如：1#储气罐',
-};
-
-const DEVICE_NO_FIELD: FieldDef = {
-  key: 'device_no',
-  label: '设备编号',
-  required: true,
-  aliases: ['device_no', 'device_code', 'device_number'],
-  placeholder: '如：630183M11',
-};
-
-const STATUS_FIELD: FieldDef = {
-  key: 'equip_status',
-  label: '设备状态',
-  type: 'select',
-  options: ['在用', '停用'],
-  aliases: ['equip_status', 'device_status', 'status'],
-};
-
-// 区块一 · 特种设备
-const SPECIAL_FIELDS: FieldDef[] = [
-  DEVICE_NAME_FIELD,
-  DEVICE_NO_FIELD,
-  { key: 'reg_code', label: '设备注册代码', aliases: ['reg_code', 'register_code', 'registration_code'] },
-  { key: 'use_cert_no', label: '使用证编号', aliases: ['use_cert_no', 'cert_no', 'certificate_no'] },
-  { key: 'manufacture_date', label: '制造日期', type: 'date', aliases: ['manufacture_date', 'produce_date'] },
-  { key: 'design_life', label: '设计使用年限', aliases: ['design_life', 'design_lifetime', 'service_life'] },
-  { key: 'commission_date', label: '投入使用日期', type: 'date', aliases: ['commission_date', 'use_date'] },
-  { key: 'device_variety', label: '设备品种', aliases: ['device_variety', 'variety'] },
-  {
-    key: 'install_addr',
-    label: '设备安装地址',
-    full: true,
-    aliases: ['install_addr', 'install_address', 'address', 'location'],
-  },
-  { key: 'use_dept', label: '设备使用部门', aliases: ['use_dept', 'department', 'dept'] },
-  { key: 'inspector', label: '责任点检', aliases: ['inspector', 'checker'] },
-  STATUS_FIELD,
+const BASE_FIELDS: FieldDef[] = [
+  { key: 'device_name', label: '设备名称', required: true, placeholder: '如：1#储气罐' },
+  { key: 'device_no', label: '设备编号', required: true, placeholder: '如：630183M11' },
+  { key: 'reg_code', label: '设备注册代码' },
+  { key: 'use_cert_no', label: '使用证编号' },
+  { key: 'manufacture_date', label: '制造日期', type: 'date' },
+  { key: 'design_life', label: '设计使用年限' },
+  { key: 'commission_date', label: '投入使用日期', type: 'date' },
+  { key: 'device_variety', label: '设备品种' },
+  { key: 'install_addr', label: '设备安装地址', full: true },
+  { key: 'use_dept', label: '设备使用部门' },
+  { key: 'inspector', label: '责任点检' },
+  { key: 'equip_status', label: '设备状态', type: 'select', options: ['在用', '停用'] },
 ];
 
-// 区块一 · 简单压力容器
-const PRESSURE_FIELDS: FieldDef[] = [
-  DEVICE_NAME_FIELD,
-  DEVICE_NO_FIELD,
-  { key: 'volume', label: '容积m³', aliases: ['volume', 'tank_volume'], placeholder: '如：1.05' },
-  {
-    key: 'design_pressure',
-    label: '设计压力Mp',
-    aliases: ['design_pressure'],
-    placeholder: '如：1.05',
-  },
-  { key: 'design_temp', label: '设计温度℃', aliases: ['design_temp', 'design_temperature'] },
-  { key: 'medium', label: '介质', aliases: ['medium', 'medium_type'] },
-  { key: 'manufacture_date', label: '制造日期', type: 'date', aliases: ['manufacture_date', 'produce_date'] },
-  { key: 'recommend_life', label: '推荐使用寿命', aliases: ['recommend_life', 'recommended_life'] },
-  {
-    key: 'archive_complete',
-    label: '档案是否齐全',
-    type: 'select',
-    options: ['', '齐全', '不齐全'],
-    aliases: ['archive_complete', 'archive_completed', 'archive'],
-  },
-  STATUS_FIELD,
-];
-
-// 区块二 ~ 五：通用，任何设备种类都显示
-const COMMON_SECTIONS: SectionDef[] = [
+const COMMON_SECTIONS: Array<{ id: string; title: string; fields: FieldDef[] }> = [
   {
     id: 'tank',
     title: '储气罐检验信息',
     fields: [
-      { key: 'tank_service_std', label: '检修标准', aliases: ['tank_service_std', 'tank_standard'] },
-      {
-        key: 'tank_date',
-        label: '下次检验日期',
-        type: 'date',
-        aliases: ['tank_inspect_date', 'tank_inspection_date', 'tank_date'],
-      },
+      { key: 'tank_service_std', label: '检修标准' },
+      { key: 'tank_date', label: '下次检验日期', type: 'date' },
     ],
   },
   {
     id: 'valve',
     title: '安全阀检验信息',
     fields: [
-      { key: 'valve_service_std', label: '检修标准', aliases: ['valve_service_std', 'valve_standard'] },
-      {
-        key: 'safety_valve_date',
-        label: '下次检验日期',
-        type: 'date',
-        aliases: ['safety_valve_inspect_date', 'safety_valve_inspection_date', 'safety_valve_date'],
-      },
+      { key: 'valve_service_std', label: '检修标准' },
+      { key: 'safety_valve_date', label: '下次检验日期', type: 'date' },
     ],
   },
   {
     id: 'gauge',
     title: '压力表检验信息',
     fields: [
-      { key: 'gauge_service_std', label: '检修标准', aliases: ['gauge_service_std', 'gauge_standard'] },
-      {
-        key: 'pressure_gauge_date',
-        label: '下次检验日期',
-        type: 'date',
-        aliases: ['pressure_gauge_inspect_date', 'pressure_gauge_inspection_date', 'pressure_gauge_date'],
-      },
+      { key: 'gauge_service_std', label: '检修标准' },
+      { key: 'pressure_gauge_date', label: '下次检验日期', type: 'date' },
     ],
   },
   {
     id: 'pipe',
     title: '储气罐管路信息',
     fields: [
-      { key: 'inlet_dn', label: '入口管径', aliases: ['inlet_dn', 'inlet_diameter'] },
-      { key: 'outlet_dn', label: '出口管径', aliases: ['outlet_dn', 'outlet_diameter'] },
-      { key: 'outlet_length', label: '出口长度', aliases: ['outlet_length'] },
-      { key: 'frost_protection', label: '防冻保温', aliases: ['frost_protection'] },
+      { key: 'inlet_dn', label: '入口管径' },
+      { key: 'outlet_dn', label: '出口管径' },
+      { key: 'outlet_length', label: '出口长度' },
+      { key: 'frost_protection', label: '防冻保温' },
     ],
   },
 ];
 
-const ALL_FIELDS: FieldDef[] = [
-  ...SPECIAL_FIELDS,
-  ...PRESSURE_FIELDS,
-  ...COMMON_SECTIONS.flatMap((section) => section.fields),
-];
-
-const TYPE_FIELD: FieldDef = {
-  key: 'device_type',
-  label: '设备种类',
-  aliases: ['device_type', 'device_category', 'type'],
-};
-
-const UPDATED_FIELD: FieldDef = {
-  key: 'updated_at',
-  label: '更新时间',
-  aliases: ['updated_at', 'update_time', 'updated_time'],
-};
+const ALL_FIELDS = [...BASE_FIELDS, ...COMMON_SECTIONS.flatMap((section) => section.fields)];
 
 /* ----------------------------- 数据转换 ----------------------------- */
 
-function resolveColumn(device: DeviceRecord, field: FieldDef): string | null {
-  const candidates = field.aliases ?? [field.key];
-  for (const key of candidates) {
-    if (Object.prototype.hasOwnProperty.call(device, key)) return key;
-  }
-  return null;
-}
-
 function toText(value: unknown): string {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'boolean') return value ? '是' : '否';
   return String(value);
 }
 
 function toDateInput(value: unknown): string {
   const text = toText(value);
-  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(text);
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
   if (!match) return '';
   return `${match[1]}-${String(match[2]).padStart(2, '0')}-${String(match[3]).padStart(2, '0')}`;
 }
@@ -216,47 +131,19 @@ function normalizeType(value: unknown): 'special' | 'pressure' {
 }
 
 function normalizeStatus(value: unknown): '在用' | '停用' {
-  const text = toText(value).toLowerCase();
-  return text === '停用' || text === 'disabled' || text === 'inactive' || text === '0' || text === 'false'
-    ? '停用'
-    : '在用';
-}
-
-function normalizeArchive(value: unknown): string {
   const text = toText(value).trim();
-  if (value === true || text === 'true' || text === '是' || text === '齐全') return '齐全';
-  if (value === false || text === 'false' || text === '否' || text === '不齐全') return '不齐全';
-  return '';
+  return text === '停用' || text.toLowerCase() === 'disabled' ? '停用' : '在用';
 }
 
 function buildForm(device: DeviceRecord | null): Record<string, string> {
-  const source = device ?? {};
   const form: Record<string, string> = {};
-
   for (const field of ALL_FIELDS) {
-    const column = resolveColumn(source, field);
-    const raw = column ? source[column] : undefined;
+    const raw = device ? device[field.key] : undefined;
     form[field.key] = field.type === 'date' ? toDateInput(raw) : toText(raw);
   }
-
-  const typeColumn = resolveColumn(source, TYPE_FIELD);
-  form.device_type = normalizeType(typeColumn ? source[typeColumn] : '');
-
-  const statusColumn = resolveColumn(source, STATUS_FIELD);
-  form.equip_status = normalizeStatus(statusColumn ? source[statusColumn] : '');
-
-  const archiveColumn = resolveColumn(source, {
-    key: 'archive_complete',
-    label: '档案是否齐全',
-    aliases: ['archive_complete', 'archive_completed', 'archive'],
-  });
-  form.archive_complete = normalizeArchive(archiveColumn ? source[archiveColumn] : '');
-
+  form.device_type = normalizeType(device?.device_type);
+  form.equip_status = normalizeStatus(device?.equip_status);
   return form;
-}
-
-function insertColumn(field: FieldDef): string {
-  return INSERT_COLUMNS[field.key] ?? field.key;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -265,17 +152,6 @@ function getErrorMessage(error: unknown): string {
     if (typeof message === 'string' && message) return message;
   }
   return '保存失败，请稍后重试。';
-}
-
-function resolvePrimaryKey(
-  device: DeviceRecord,
-): { column: string; value: string | number } | null {
-  for (const column of ['id', 'ledger_id']) {
-    const value = device[column];
-    if (typeof value === 'string' && value !== '') return { column, value };
-    if (typeof value === 'number' && Number.isFinite(value)) return { column, value };
-  }
-  return null;
 }
 
 /* ------------------------------ 子组件 ------------------------------ */
@@ -312,8 +188,8 @@ function Field({
           className={controlClass}
         >
           {(field.options ?? []).map((option) => (
-            <option key={option || 'empty'} value={option}>
-              {option || '未填写'}
+            <option key={option} value={option}>
+              {option}
             </option>
           ))}
         </select>
@@ -377,8 +253,6 @@ function DeviceDrawerPanel({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const isPressure = form.device_type === 'pressure';
-  const baseFields = isPressure ? PRESSURE_FIELDS : SPECIAL_FIELDS;
-  const activeFields = [...baseFields, ...COMMON_SECTIONS.flatMap((section) => section.fields)];
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -403,7 +277,7 @@ function DeviceDrawerPanel({
 
   const handleSave = async () => {
     const nextErrors: Record<string, string> = {};
-    for (const field of activeFields) {
+    for (const field of BASE_FIELDS) {
       if (field.required && !(form[field.key] ?? '').trim()) {
         nextErrors[field.key] = `请填写${field.label}`;
       }
@@ -413,13 +287,7 @@ function DeviceDrawerPanel({
       return;
     }
 
-    if (!isCreate && !device) {
-      setSaveError('设备数据缺失，请关闭后重试。');
-      return;
-    }
-
-    const primaryKey = isCreate || !device ? null : resolvePrimaryKey(device);
-    if (!isCreate && !primaryKey) {
+    if (!isCreate && !device?.id) {
       setSaveError('缺少记录主键 id，无法更新。');
       return;
     }
@@ -430,54 +298,27 @@ function DeviceDrawerPanel({
     try {
       const payload: Record<string, unknown> = {};
 
-      for (const field of activeFields) {
-        const column = isCreate ? insertColumn(field) : device ? resolveColumn(device, field) : null;
-        if (!column) continue;
-
+      for (const field of ALL_FIELDS) {
         const raw = (form[field.key] ?? '').trim();
-
-        if (!isCreate && device && field.key === 'archive_complete' && typeof device[column] === 'boolean') {
-          payload[column] = raw === '齐全' ? true : raw === '不齐全' ? false : null;
-          continue;
-        }
-
-        if (isCreate && !raw) continue;
-        payload[column] = raw || null;
+        payload[field.key] = field.type === 'date' ? raw || null : raw || null;
       }
+
+      payload.device_type = isPressure ? 'pressure' : 'special';
+      payload.updated_at = new Date().toISOString();
 
       if (isCreate) {
-        payload.device_type = isPressure ? 'pressure' : 'special';
-        payload.updated_at = new Date().toISOString();
-      } else if (device) {
-        const typeColumn = resolveColumn(device, TYPE_FIELD);
-        if (typeColumn) {
-          const original = toText(device[typeColumn]);
-          const useChinese = /[\u4e00-\u9fa5]/.test(original);
-          const englishValue = isPressure ? 'pressure' : 'special';
-          const chineseValue = isPressure ? '简单压力容器' : '特种设备';
-          payload[typeColumn] = useChinese ? chineseValue : englishValue;
-        }
-
-        const updatedColumn = resolveColumn(device, UPDATED_FIELD);
-        if (updatedColumn) payload[updatedColumn] = new Date().toISOString();
-      }
-
-      if (Object.keys(payload).length === 0) {
-        setSaveError('没有可保存的字段（数据表可能缺少对应列）。');
-        return;
-      }
-
-      if (isCreate) {
+        payload.category = 'special';
+        payload.factory = form.use_dept || null;
         const { error } = await supabase.from('ledger').insert(payload);
         if (error) {
           setSaveError(error.message || '新增失败，请稍后重试。');
           return;
         }
-      } else if (primaryKey) {
+      } else {
         const { error } = await supabase
           .from('ledger')
           .update(payload)
-          .eq(primaryKey.column, primaryKey.value);
+          .eq('id', device?.id as string | number);
         if (error) {
           setSaveError(error.message || '保存失败，请稍后重试。');
           return;
@@ -487,7 +328,7 @@ function DeviceDrawerPanel({
       try {
         await onRefresh();
       } catch {
-        // 刷新失败不影响已保存结果，关闭抽屉后父组件可再次手动刷新
+        // 刷新失败不影响已保存结果
       }
       onClose();
     } catch (error) {
@@ -498,21 +339,13 @@ function DeviceDrawerPanel({
   };
 
   const handleDelete = async () => {
-    if (!device || isCreate) return;
-    const primaryKey = resolvePrimaryKey(device);
-    if (!primaryKey) {
-      setSaveError('缺少记录主键 id，无法删除。');
-      return;
-    }
+    if (!device?.id || isCreate) return;
 
     setDeleting(true);
     setSaveError(null);
 
     try {
-      const { error } = await supabase
-        .from('ledger')
-        .delete()
-        .eq(primaryKey.column, primaryKey.value);
+      const { error } = await supabase.from('ledger').delete().eq('id', device.id);
       if (error) {
         setSaveError(error.message || '删除失败，请稍后重试。');
         return;
@@ -590,8 +423,8 @@ function DeviceDrawerPanel({
                 <span className="mb-1.5 block text-xs font-semibold text-slate-600">设备种类</span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { value: 'special', label: '特种设备', desc: '注册代码、使用证等' },
-                    { value: 'pressure', label: '简单压力容器', desc: '容积、设计压力等' },
+                    { value: 'special', label: '特种设备' },
+                    { value: 'pressure', label: '简单压力容器' },
                   ].map((item) => {
                     const active = form.device_type === item.value;
                     return (
@@ -600,30 +433,23 @@ function DeviceDrawerPanel({
                         type="button"
                         aria-pressed={active}
                         onClick={() => updateField('device_type', item.value)}
-                        className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                        className={`rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
                           active
-                            ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-200'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            ? 'border-blue-500 bg-blue-50 text-blue-700 ring-1 ring-blue-200'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                         }`}
                       >
-                        <span
-                          className={`block text-sm font-medium ${
-                            active ? 'text-blue-700' : 'text-slate-700'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-slate-400">{item.desc}</span>
+                        {item.label}
                       </button>
                     );
                   })}
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  切换设备种类会切换基础字段，区块二至五的通用检验信息始终保留。
+                  当前表结构中两种设备共用同一组基础字段，切换只影响保存的 device_type。
                 </p>
               </div>
 
-              {baseFields.map((field) => (
+              {BASE_FIELDS.map((field) => (
                 <Field
                   key={field.key}
                   field={field}

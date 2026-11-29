@@ -2,19 +2,11 @@
 
 import { useMemo, type KeyboardEvent } from 'react';
 import {
-  DEVICE_NAME_KEYS,
-  DEVICE_NO_KEYS,
-  GAUGE_DATE_KEYS,
-  TANK_DATE_KEYS,
-  UPDATED_KEYS,
-  VALVE_DATE_KEYS,
   formatUpdated,
-  infoOf,
-  photoOf,
-  pick,
-  statusOf,
-  typeOf,
-  usageOf,
+  getDateInfo,
+  getDeviceStatus,
+  getDeviceType,
+  getUsage,
   type DateInfo,
   type DateTone,
   type DeviceRow,
@@ -26,7 +18,6 @@ import {
 export type DeviceTableProps = {
   data: DeviceRow[];
   onView: (row: DeviceRow) => void;
-  onPhoto?: (url: string) => void;
   emptyTitle?: string;
   emptyHint?: string;
   className?: string;
@@ -41,9 +32,8 @@ type DecoratedRow = {
   valve: DateInfo;
   gauge: DateInfo;
   usage: '在用' | '停用';
-  status: ReturnType<typeof statusOf>;
-  type: ReturnType<typeof typeOf>;
-  photo: string | null;
+  status: ReturnType<typeof getDeviceStatus>;
+  type: ReturnType<typeof getDeviceType>;
 };
 
 /* ----------------------------- 样式映射 ----------------------------- */
@@ -81,7 +71,7 @@ const TYPE_META = {
   pressure: 'bg-cyan-50 text-cyan-700 ring-cyan-200',
 } as const;
 
-/* ------------------------------ 工具与子组件 ------------------------------ */
+/* ------------------------------ 子组件 ------------------------------ */
 
 function handleActivate(event: KeyboardEvent<HTMLElement>, action: () => void) {
   if (event.key === 'Enter' || event.key === ' ') {
@@ -101,7 +91,7 @@ function DateCell({ info }: { info: DateInfo }) {
   );
 }
 
-function StatusBadge({ status }: { status: ReturnType<typeof statusOf> }) {
+function StatusBadge({ status }: { status: ReturnType<typeof getDeviceStatus> }) {
   const meta = STATUS_META[status.tone];
   return (
     <span
@@ -131,43 +121,6 @@ function UsageCell({ usage }: { usage: '在用' | '停用' }) {
   );
 }
 
-function PhotoCell({
-  url,
-  onPhoto,
-}: {
-  url: string | null;
-  onPhoto?: (url: string) => void;
-}) {
-  if (!url) {
-    return (
-      <span
-        title="无照片"
-        className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-slate-200 text-slate-300"
-      >
-        <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
-          <path d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 13a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z" />
-        </svg>
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        onPhoto?.(url);
-      }}
-      onKeyDown={(event) => event.stopPropagation()}
-      title="查看设备照片"
-      className="block h-10 w-10 overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-2 hover:ring-blue-400"
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt="设备照片" className="h-full w-full object-cover" />
-    </button>
-  );
-}
-
 function InboxIcon() {
   return (
     <svg
@@ -191,7 +144,6 @@ function InboxIcon() {
 export default function DeviceTable({
   data,
   onView,
-  onPhoto,
   emptyTitle = '暂无设备数据',
   emptyHint = '请先在 Supabase 的 ledger 表中导入数据。',
   className = '',
@@ -200,16 +152,15 @@ export default function DeviceTable({
     () =>
       data.map((row) => ({
         row,
-        name: pick(row, DEVICE_NAME_KEYS) ?? '未命名设备',
-        deviceNo: pick(row, DEVICE_NO_KEYS) ?? '—',
-        updated: formatUpdated(pick(row, UPDATED_KEYS)),
-        tank: infoOf(pick(row, TANK_DATE_KEYS)),
-        valve: infoOf(pick(row, VALVE_DATE_KEYS)),
-        gauge: infoOf(pick(row, GAUGE_DATE_KEYS)),
-        usage: usageOf(row),
-        status: statusOf(row),
-        type: typeOf(row),
-        photo: photoOf(row),
+        name: row.device_name || '未命名设备',
+        deviceNo: row.device_no || '—',
+        updated: formatUpdated(row.updated_at),
+        tank: getDateInfo(row.tank_date),
+        valve: getDateInfo(row.safety_valve_date),
+        gauge: getDateInfo(row.pressure_gauge_date),
+        usage: getUsage(row),
+        status: getDeviceStatus(row),
+        type: getDeviceType(row),
       })),
     [data],
   );
@@ -232,9 +183,8 @@ export default function DeviceTable({
 
   return (
     <div className={`overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}>
-      {/* 桌面端 */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[1080px] text-left text-sm">
+        <table className="w-full min-w-[960px] text-left text-sm">
           <caption className="sr-only">设备台账与检验到期状态</caption>
           <thead className="bg-slate-50/80 text-xs text-slate-500">
             <tr>
@@ -245,7 +195,6 @@ export default function DeviceTable({
               <th scope="col" className="px-4 py-3 font-semibold">压力表检验</th>
               <th scope="col" className="px-4 py-3 font-semibold">设备状态</th>
               <th scope="col" className="px-4 py-3 font-semibold">状态</th>
-              <th scope="col" className="px-4 py-3 font-semibold">照片</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -302,16 +251,12 @@ export default function DeviceTable({
                 <td className="px-4 py-3">
                   <StatusBadge status={item.status} />
                 </td>
-                <td className="px-4 py-3">
-                  <PhotoCell url={item.photo} onPhoto={onPhoto} />
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {/* 移动端 */}
       <ul className="divide-y divide-slate-100 md:hidden">
         {decorated.map((item, index) => (
           <li key={item.row.id ?? `${item.deviceNo}-${index}`}>
@@ -334,10 +279,7 @@ export default function DeviceTable({
                   </div>
                   <p className="mt-0.5 font-mono text-xs text-slate-500">{item.deviceNo}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <StatusBadge status={item.status} />
-                  <PhotoCell url={item.photo} onPhoto={onPhoto} />
-                </div>
+                <StatusBadge status={item.status} />
               </div>
 
               <div className="mt-3 grid grid-cols-3 gap-2">

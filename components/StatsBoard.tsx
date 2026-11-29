@@ -5,6 +5,7 @@ export type StatsBoardStats = {
   expired: number;
   soon: number;
   ok: number;
+  unknown?: number;
 };
 
 type StatsBoardProps = {
@@ -170,7 +171,7 @@ export default function StatsBoard({
       className={`grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 ${className}`}
     >
       {CARDS.map((card) => {
-        const value = toCount(stats[card.key]);
+        const value = toCount(stats[card.key] ?? 0);
         const percent =
           card.key === 'total' ? 100 : total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
 
@@ -213,7 +214,9 @@ export default function StatsBoard({
               >
                 {card.key === 'total' ? '全部' : `${percent}%`}
               </span>
-              <span className="truncate text-xs text-slate-400">{card.caption}</span>
+              <span className="truncate text-xs text-slate-400">
+                {card.key === 'total' && stats.unknown ? `含 ${stats.unknown} 条日期缺失` : card.caption}
+              </span>
             </div>
 
             <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">

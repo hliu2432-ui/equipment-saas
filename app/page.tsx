@@ -4,19 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 import {
-  DEPT_KEYS,
-  DEVICE_NO_KEYS,
-  DEVICE_NAME_KEYS,
-  INSPECTOR_KEYS,
-  optionsOf,
-  pick,
-  statsOf,
-  statusOf,
+  getDepartments,
+  getDeviceStatus,
+  getInspectors,
+  getStats,
   type DeviceRow,
 } from '@/lib/ledger';
 import LoginScreen from '@/components/LoginScreen';
 import ChangePasswordDialog from '@/components/ChangePasswordDialog';
-import PhotoViewer from '@/components/PhotoViewer';
 import StatsBoard from '@/components/StatsBoard';
 import DeviceTable from '@/components/DeviceTable';
 import DeviceDrawer from '@/components/DeviceDrawer';
@@ -86,9 +81,7 @@ export default function Home() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pwdOpen, setPwdOpen] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
-  // getSession 与 INITIAL_SESSION 可能各回调一次，用 access_token 去重，避免重复拉数据
   const applySession = useCallback((next: Session | null) => {
     setSession((previous) => {
       if (previous === next) return previous;
@@ -116,7 +109,12 @@ export default function Home() {
 
   const loadRows = useCallback(async () => {
     try {
-      const { data, error: queryError } = await supabase.from('ledger').select('*');
+      const { data, error: queryError } = await supabase
+        .from('ledger')
+        .select(
+          'id, device_no, device_name, install_addr, use_dept, device_type, device_variety, tank_date, safety_valve_date, pressure_gauge_date, equip_status, inspector, category, factory, reg_code, use_cert_no, manufacture_date, design_life, commission_date, tank_service_std, valve_service_std, gauge_service_std, inlet_dn, outlet_dn, outlet_length, frost_protection, updated_at',
+        );
+
       if (queryError) {
         const code = (queryError as { code?: string }).code ?? '';
         if (code === 'PGRST301' || /jwt expired|invalid jwt/i.test(queryError.message)) {
@@ -127,8 +125,7 @@ export default function Home() {
         throw queryError;
       }
 
-      const list = Array.isArray(data) ? (data as DeviceRow[]) : [];
-      setRows(list);
+      setRows(Array.isArray(data) ? (data as DeviceRow[]) : []);
       setUpdatedAt(new Date());
       setError(null);
     } catch (err) {
@@ -141,36 +138,31 @@ export default function Home() {
 
   useEffect(() => {
     if (!session) return;
-    // 首次登录/恢复会话后拉取台账；setState 都发生在 await 之后
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRows();
   }, [session, loadRows]);
 
-  const stats = useMemo(() => statsOf(rows), [rows]);
-  const deptOptions = useMemo(() => optionsOf(rows, DEPT_KEYS), [rows]);
-  const inspectorOptions = useMemo(() => optionsOf(rows, INSPECTOR_KEYS), [rows]);
+  const stats = useMemo(() => getStats(rows), [rows]);
+  const deptOptions = useMemo(() => getDepartments(rows), [rows]);
+  const inspectorOptions = useMemo(() => getInspectors(rows), [rows]);
 
   const visibleRows = useMemo(() => {
     const query = keyword.trim().toLowerCase();
 
     return rows
       .filter((row) => {
-        if (tab !== 'all' && statusOf(row).tone !== tab) return false;
-
-        const rowDept = pick(row, DEPT_KEYS) ?? '';
-        if (dept && rowDept !== dept) return false;
-
-        const rowInspector = pick(row, INSPECTOR_KEYS) ?? '';
-        if (inspector && rowInspector !== inspector) return false;
+        if (tab !== 'all' && getDeviceStatus(row).tone !== tab) return false;
+        if (dept && (row.use_dept ?? '') !== dept) return false;
+        if (inspector && (row.inspector ?? '') !== inspector) return false;
 
         if (query) {
-          const haystack = `${pick(row, DEVICE_NAME_KEYS) ?? ''} ${pick(row, DEVICE_NO_KEYS) ?? ''}`.toLowerCase();
+          const haystack = `${row.device_name ?? ''} ${row.device_no ?? ''}`.toLowerCase();
           if (!haystack.includes(query)) return false;
         }
 
         return true;
       })
-      .sort((a, b) => RANK[statusOf(a).tone] - RANK[statusOf(b).tone]);
+      .sort((a, b) => RANK[getDeviceStatus(a).tone] - RANK[getDeviceStatus(b).tone]);
   }, [rows, tab, dept, inspector, keyword]);
 
   const email = session?.user.email ?? '已登录用户';
@@ -211,7 +203,6 @@ export default function Home() {
     setDrawerOpen(false);
     setImportOpen(false);
     setPwdOpen(false);
-    setPhotoUrl(null);
     setSigningOut(false);
   };
 
@@ -449,7 +440,6 @@ export default function Home() {
                 >
                   清除
                 </button>
-                <span className="ml-auto text-slate-400">共 {visibleRows.length} 条</span>
               </div>
             ) : null}
           </section>
@@ -463,11 +453,10 @@ export default function Home() {
                 setSelected(row);
                 setDrawerOpen(true);
               }}
-              onPhoto={setPhotoUrl}
               emptyTitle={rows.length === 0 ? '未查询到数据' : '没有符合条件的设备'}
               emptyHint={
                 rows.length === 0
-                  ? 'ledger 表中暂无设备记录，请先在 Supabase 导入数据后点击刷新。'
+                  ? 'ledger 表中暂无设备记录，请先登录后确认 RLS 读取策略。'
                   : '试试切换筛选条件、使用部门或清空搜索关键词。'
               }
             />
@@ -506,7 +495,6 @@ export default function Home() {
       ) : null}
       {importOpen ? <ImportDialog onClose={() => setImportOpen(false)} onRefresh={loadRows} /> : null}
       {pwdOpen ? <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} /> : null}
-      <PhotoViewer url={photoUrl} onClose={() => setPhotoUrl(null)} />
     </div>
   );
 }
