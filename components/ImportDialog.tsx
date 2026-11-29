@@ -283,13 +283,13 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
                           {row.device_type === 'pressure' ? '简单压力容器' : '特种设备'}
                         </td>
                         <td className="px-3 py-2 text-xs tabular-nums text-slate-600">
-                          {String(row.tank_inspect_date ?? '—')}
+                          {String(row.tank_date ?? '—')}
                         </td>
                         <td className="px-3 py-2 text-xs tabular-nums text-slate-600">
-                          {String(row.safety_valve_inspect_date ?? '—')}
+                          {String(row.safety_valve_date ?? '—')}
                         </td>
                         <td className="px-3 py-2 text-xs tabular-nums text-slate-600">
-                          {String(row.pressure_gauge_inspect_date ?? '—')}
+                          {String(row.pressure_gauge_date ?? '—')}
                         </td>
                       </tr>
                     ))}
