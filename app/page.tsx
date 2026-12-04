@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
+import { fetchLedgerData, getBackendTarget } from '@/lib/dbClient';
 import {
   getDepartments,
   getDeviceStatus,
@@ -18,6 +19,9 @@ import DeviceDrawer from '@/components/DeviceDrawer';
 import ImportDialog from '@/components/ImportDialog';
 
 type TabKey = 'all' | 'expired' | 'soon' | 'ok';
+
+const BACKEND = getBackendTarget();
+const BACKEND_LABEL = BACKEND === 'cloudbase' ? 'CloudBase' : 'Supabase';
 
 const RANK: Record<string, number> = { expired: 0, soon: 1, ok: 2, unknown: 3 };
 
@@ -109,22 +113,10 @@ export default function Home() {
 
   const loadRows = useCallback(async () => {
     try {
-      // 只取整张表，不做任何字段筛选、行过滤或用户条件
-      const { data, error: queryError } = await supabase.from('ledger').select('*');
-
-      if (queryError) {
-        const code = (queryError as { code?: string }).code ?? '';
-        if (code === 'PGRST301' || /jwt expired|invalid jwt/i.test(queryError.message)) {
-          await supabase.auth.signOut({ scope: 'local' });
-          setSession(null);
-          return;
-        }
-        throw queryError;
-      }
-
-      const list = Array.isArray(data) ? (data as DeviceRow[]) : [];
+      // 根据 NEXT_PUBLIC_TARGET 统一走 Supabase 或 CloudBase
+      const list = await fetchLedgerData();
       if (list.length === 0) {
-        console.warn('[ledger] select("*") 返回 0 行，请检查表数据与 RLS。');
+        console.warn('[ledger] 查询返回 0 行，请检查表数据与访问权限。');
       }
 
       setRows(list);
@@ -240,7 +232,7 @@ export default function Home() {
               <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
                 宝钢除尘特种设备台账
               </h1>
-              <p className="truncate text-xs text-slate-500">到期看板 · Supabase 实时数据</p>
+              <p className="truncate text-xs text-slate-500">到期看板 · {BACKEND_LABEL} 实时数据</p>
             </div>
           </div>
 
@@ -458,7 +450,7 @@ export default function Home() {
               emptyTitle={rows.length === 0 ? '未查询到数据' : '没有符合条件的设备'}
               emptyHint={
                 rows.length === 0
-                  ? '已登录但查询返回 0 条：请检查 ledger 的 RLS SELECT 策略是否对 authenticated 生效。'
+                  ? `已登录但查询返回 0 条：请检查 ${BACKEND_LABEL} 的 ledger 表与数据访问权限。`
                   : '试试切换筛选条件、使用部门或清空搜索关键词。'
               }
             />
@@ -480,7 +472,7 @@ export default function Home() {
             <span className="sm:ml-auto">整机状态取三类检验中最紧急的一项</span>
           </div>
 
-          <p className="text-center text-xs text-slate-400">数据来源：Supabase · ledger 表</p>
+          <p className="text-center text-xs text-slate-400">数据来源：{BACKEND_LABEL} · ledger 表</p>
         </div>
       </main>
 
