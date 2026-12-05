@@ -9,8 +9,7 @@ import type { DeviceRow } from './ledger';
 export type BackendTarget = 'supabase' | 'cloudbase';
 
 export function getBackendTarget(): BackendTarget {
-  const target = (process.env.NEXT_PUBLIC_TARGET ?? '').toLowerCase();
-  if (target === 'cloudbase' || target === 'supabase') return target;
+  const target = (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase();
 
   const hasSupabase = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -19,6 +18,14 @@ export function getBackendTarget(): BackendTarget {
     process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID &&
       process.env.NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY,
   );
+
+  if (target === 'cloudbase') return 'cloudbase';
+
+  // 即使构建时残留 NEXT_PUBLIC_TARGET=supabase，只要没有 Supabase 配置、
+  // 但配置了 CloudBase，就自动切到 CloudBase，避免继续弹出 Supabase 登录框。
+  if (target === 'supabase') {
+    return !hasSupabase && hasCloudBase ? 'cloudbase' : 'supabase';
+  }
 
   if (!hasSupabase && hasCloudBase) return 'cloudbase';
   return 'supabase';

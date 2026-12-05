@@ -21,6 +21,9 @@ import ImportDialog from '@/components/ImportDialog';
 type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 
 const BACKEND = getBackendTarget();
+const EXPLICIT_CLOUDBASE =
+  (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'cloudbase';
+const CLOUDBASE_MODE = EXPLICIT_CLOUDBASE || BACKEND === 'cloudbase';
 const BACKEND_LABEL = BACKEND === 'cloudbase' ? 'CloudBase' : 'Supabase';
 
 const RANK: Record<string, number> = { expired: 0, soon: 1, ok: 2, unknown: 3 };
@@ -95,7 +98,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (BACKEND !== 'supabase') return;
+    if (CLOUDBASE_MODE) return;
 
     let active = true;
     const supabase = getSupabaseClient();
@@ -140,7 +143,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (BACKEND === 'supabase') {
+    if (!CLOUDBASE_MODE) {
       if (!session) return;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadRows();
@@ -229,7 +232,7 @@ export default function Home() {
     setKeyword('');
   };
 
-  if (BACKEND === 'supabase') {
+  if (!CLOUDBASE_MODE) {
     if (session === undefined) return <FullScreenLoader />;
     if (!session) return <LoginScreen onSuccess={handleSignedIn} />;
   }
@@ -264,7 +267,7 @@ export default function Home() {
           <div className="ml-auto flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="hidden text-xs text-slate-400 lg:inline">{updatedLabel}</span>
 
-            {BACKEND === 'supabase' ? (
+            {!CLOUDBASE_MODE ? (
               <>
                 <div className="hidden items-center gap-2 md:flex">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600">
@@ -523,7 +526,7 @@ export default function Home() {
         />
       ) : null}
       {importOpen ? <ImportDialog onClose={() => setImportOpen(false)} onRefresh={loadRows} /> : null}
-      {BACKEND === 'supabase' && pwdOpen ? (
+      {!CLOUDBASE_MODE && pwdOpen ? (
         <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} />
       ) : null}
     </div>
