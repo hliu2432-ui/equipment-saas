@@ -145,7 +145,7 @@ export default function DeviceTable({
   data,
   onView,
   emptyTitle = '暂无设备数据',
-  emptyHint = '请先在 Supabase 的 ledger 表中导入数据。',
+  emptyHint = '请先在 ledger 表中导入数据。',
   className = '',
 }: DeviceTableProps) {
   const decorated = useMemo<DecoratedRow[]>(

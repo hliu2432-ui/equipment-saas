@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { getSupabaseClient } from '../lib/supabaseClient';
+import {
+  createLedgerRows,
+  deleteLedgerRow,
+  updateLedgerRow,
+} from '../lib/dbClient';
 
 /* ------------------------------ 类型 ------------------------------ */
 
@@ -306,29 +310,16 @@ function DeviceDrawerPanel({
       payload.device_type = isPressure ? 'pressure' : 'special';
       payload.updated_at = new Date().toISOString();
 
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        setSaveError('Supabase 未配置，无法保存设备。');
-        return;
-      }
-
       if (isCreate) {
         payload.category = 'special';
         payload.factory = form.use_dept || null;
-        const { error } = await supabase.from('ledger').insert(payload);
-        if (error) {
-          setSaveError(error.message || '新增失败，请稍后重试。');
-          return;
-        }
+        await createLedgerRows(payload);
       } else {
-        const { error } = await supabase
-          .from('ledger')
-          .update(payload)
-          .eq('id', device?.id as string | number);
-        if (error) {
-          setSaveError(error.message || '保存失败，请稍后重试。');
+        if (!device?.id) {
+          setSaveError('缺少记录 id，无法更新。');
           return;
         }
+        await updateLedgerRow(device.id, payload);
       }
 
       try {
@@ -351,17 +342,7 @@ function DeviceDrawerPanel({
     setSaveError(null);
 
     try {
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        setSaveError('Supabase 未配置，无法删除设备。');
-        return;
-      }
-
-      const { error } = await supabase.from('ledger').delete().eq('id', device.id);
-      if (error) {
-        setSaveError(error.message || '删除失败，请稍后重试。');
-        return;
-      }
+      await deleteLedgerRow(device.id);
 
       try {
         await onRefresh();

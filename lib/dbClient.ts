@@ -69,6 +69,21 @@ async function getCloudBaseApp(): Promise<TcbApp> {
   return cloudbaseApp;
 }
 
+/** CloudBase 匿名登录；失败时由页面决定是否继续使用 Publishable Key */
+export async function signInCloudBaseAnonymously(): Promise<void> {
+  const app = await getCloudBaseApp();
+
+  // 已有会话就不重复创建匿名用户
+  try {
+    const { data, error } = await app.auth.getSession();
+    if (!error && data.session) return;
+  } catch {
+    // 没有会话时继续走匿名登录
+  }
+
+  await app.auth.signInAnonymously({});
+}
+
 /**
  * 统一读取 ledger 整张表，返回数组给页面使用。
  *
@@ -87,7 +102,13 @@ export async function fetchLedgerData(): Promise<DeviceRow[]> {
 
     if (cloudbaseDb === 'document') {
       const { data } = await app.database().collection('ledger').get();
-      return Array.isArray(data) ? (data as DeviceRow[]) : [];
+      if (!Array.isArray(data)) return [];
+
+      // 文档型数据库的主键可能叫 _id，统一补成 id 供表格/抽屉使用
+      return data.map((row) => {
+        const record = row as Record<string, unknown>;
+        return { ...record, id: record.id ?? record._id } as unknown as DeviceRow;
+      });
     }
 
     const { data, error } = await app.rdb().from('ledger').select();
@@ -106,4 +127,104 @@ export async function fetchLedgerData(): Promise<DeviceRow[]> {
 
   if (error) throw new Error(errorMessageOf(error));
   return Array.isArray(data) ? (data as DeviceRow[]) : [];
+}
+
+/* ------------------------------ 写入 ------------------------------ */
+
+export type LedgerWriteValues = Record<string, unknown>;
+export type LedgerWriteRows = LedgerWriteValues | LedgerWriteValues[];
+
+function isCloudBaseDocumentMode(): boolean {
+  return (process.env.NEXT_PUBLIC_CLOUDBASE_DB ?? 'postgres').toLowerCase() === 'document';
+}
+
+async function getSupabaseOrThrow() {
+  const supabase = await loadSupabaseClient();
+  if (!supabase) {
+    throw new Error(
+      'Supabase 未配置：请设置 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY，或改用 NEXT_PUBLIC_TARGET=cloudbase',
+    );
+  }
+  return supabase;
+}
+
+/** 新增一行或多行 ledger 数据 */
+export async function createLedgerRows(rows: LedgerWriteRows): Promise<void> {
+  if (getBackendTarget() === 'cloudbase') {
+    const app = await getCloudBaseApp();
+
+    if (isCloudBaseDocumentMode()) {
+      const collection = app.database().collection('ledger');
+      const list = Array.isArray(rows) ? rows : [rows];
+      for (const row of list) {
+        await collection.add(row);
+      }
+      return;
+    }
+
+    const query = Array.isArray(rows)
+      ? app.rdb().from('ledger').insert(rows)
+      : app.rdb().from('ledger').insert(rows);
+    const { error } = await query;
+    if (error) throw new Error(errorMessageOf(error));
+    return;
+  }
+
+  const supabase = await getSupabaseOrThrow();
+  const query = Array.isArray(rows)
+    ? supabase.from('ledger').insert(rows)
+    : supabase.from('ledger').insert(rows);
+  const { error } = await query;
+  if (error) throw new Error(errorMessageOf(error));
+}
+
+/** 按 id 更新一行 ledger 数据 */
+export async function updateLedgerRow(
+  id: string | number,
+  values: LedgerWriteValues,
+): Promise<void> {
+  if (id === undefined || id === null || id === '') {
+    throw new Error('缺少记录 id，无法更新。');
+  }
+
+  if (getBackendTarget() === 'cloudbase') {
+    const app = await getCloudBaseApp();
+
+    if (isCloudBaseDocumentMode()) {
+      await app.database().collection('ledger').doc(String(id)).update(values);
+      return;
+    }
+
+    const { error } = await app.rdb().from('ledger').update(values).eq('id', id);
+    if (error) throw new Error(errorMessageOf(error));
+    return;
+  }
+
+  const supabase = await getSupabaseOrThrow();
+  const { error } = await supabase.from('ledger').update(values).eq('id', id);
+  if (error) throw new Error(errorMessageOf(error));
+}
+
+/** 按 id 删除一行 ledger 数据 */
+export async function deleteLedgerRow(id: string | number): Promise<void> {
+  if (id === undefined || id === null || id === '') {
+    throw new Error('缺少记录 id，无法删除。');
+  }
+
+  if (getBackendTarget() === 'cloudbase') {
+    const app = await getCloudBaseApp();
+
+    if (isCloudBaseDocumentMode()) {
+      await app.database().collection('ledger').doc(String(id)).remove();
+      return;
+    }
+
+    const { error } = await app.rdb().from('ledger').delete().eq('id', id);
+    if (error) throw new Error(errorMessageOf(error));
+    return;
+  }
+
+  const supabase = await getSupabaseOrThrow();
+  const { error } = await supabase.from('ledger').delete().eq('id', id);
+  if (error) throw new Error(errorMessageOf(error));
 }

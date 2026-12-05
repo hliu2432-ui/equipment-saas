@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { getSupabaseClient } from '../lib/supabaseClient';
+import { createLedgerRows } from '../lib/dbClient';
 import { FIELD_LABELS } from '../lib/deviceSchema';
 import { buildImportPreview, buildImportPreviewFromTable, type ImportPreview } from '../lib/importLedger';
 import { parseWorkbookToTable } from '../lib/xlsxImport';
@@ -87,13 +87,9 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
     setImported(0);
 
     try {
-      const supabase = getSupabaseClient();
-      if (!supabase) throw new Error('Supabase 未配置，无法导入数据。');
-
       for (let index = 0; index < preview.rows.length; index += BATCH_SIZE) {
         const chunk = preview.rows.slice(index, index + BATCH_SIZE);
-        const { error: insertError } = await supabase.from('ledger').insert(chunk);
-        if (insertError) throw insertError;
+        await createLedgerRows(chunk);
         setImported(Math.min(index + chunk.length, preview.rows.length));
       }
       await onRefresh();
@@ -208,8 +204,8 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
               </div>
 
               <p className="text-xs leading-5 text-slate-400">
-                导入会调用 Supabase <code className="rounded bg-slate-100 px-1">insert</code>，需要当前登录账号具备
-                authenticated 的写入策略。设备编号重复时该批次会失败并给出提示。
+                导入会调用当前后端（CloudBase 或 Supabase）的 ledger 写入接口，请确认对应环境的数据权限。
+                设备编号重复时该批次会失败并给出提示。
               </p>
             </div>
           ) : (

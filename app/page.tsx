@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabaseClient';
-import { fetchLedgerData, getBackendTarget } from '@/lib/dbClient';
+import { fetchLedgerData, getBackendTarget, signInCloudBaseAnonymously } from '@/lib/dbClient';
 import {
   getDepartments,
   getDeviceStatus,
@@ -140,9 +140,22 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (BACKEND === 'supabase' && !session) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadRows();
+    if (BACKEND === 'supabase') {
+      if (!session) return;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void loadRows();
+      return;
+    }
+
+    // CloudBase 模式：先匿名登录，失败也继续用 Publishable Key 进入看板
+    void (async () => {
+      try {
+        await signInCloudBaseAnonymously();
+      } catch (err) {
+        console.warn('[cloudbase] 匿名登录失败，继续使用 Publishable Key 访问', err);
+      }
+      await loadRows();
+    })();
   }, [session, loadRows]);
 
   const stats = useMemo(() => getStats(rows), [rows]);
