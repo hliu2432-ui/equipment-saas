@@ -38,6 +38,11 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
 
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) {
+        setError('Supabase 未配置，无法登录。');
+        return;
+      }
+
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,

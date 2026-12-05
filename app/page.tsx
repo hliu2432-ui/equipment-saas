@@ -100,6 +100,12 @@ export default function Home() {
     let active = true;
     const supabase = getSupabaseClient();
 
+    if (!supabase) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSession(null);
+      return;
+    }
+
     void supabase.auth.getSession().then(({ data }) => {
       if (active) applySession(data.session);
     });
@@ -190,7 +196,8 @@ export default function Home() {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
-      await getSupabaseClient().auth.signOut();
+      const supabase = getSupabaseClient();
+      if (supabase) await supabase.auth.signOut();
     } catch {
       // 网络异常时仍然清理本地界面状态
     }

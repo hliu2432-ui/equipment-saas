@@ -60,6 +60,11 @@ export default function ChangePasswordDialog({ email, onClose }: ChangePasswordD
 
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) {
+        setError('Supabase 未配置，无法修改密码。');
+        return;
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
         setError(mapPasswordError(updateError.message));

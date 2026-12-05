@@ -1,15 +1,27 @@
 import type { DeviceRow } from './ledger';
 
 /**
- * 当前后端：NEXT_PUBLIC_TARGET=cloudbase 时走腾讯云 CloudBase，
- * 其他值（默认）走 Supabase。
+ * 当前后端：
+ * - NEXT_PUBLIC_TARGET 显式指定时以它为准；
+ * - 未指定时，如果只有 CloudBase 配置，则自动走 CloudBase；
+ * - 其余情况默认 Supabase。
  */
 export type BackendTarget = 'supabase' | 'cloudbase';
 
 export function getBackendTarget(): BackendTarget {
-  return (process.env.NEXT_PUBLIC_TARGET ?? 'supabase').toLowerCase() === 'cloudbase'
-    ? 'cloudbase'
-    : 'supabase';
+  const target = (process.env.NEXT_PUBLIC_TARGET ?? '').toLowerCase();
+  if (target === 'cloudbase' || target === 'supabase') return target;
+
+  const hasSupabase = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+  const hasCloudBase = Boolean(
+    process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID &&
+      process.env.NEXT_PUBLIC_CLOUDBASE_PUBLISHABLE_KEY,
+  );
+
+  if (!hasSupabase && hasCloudBase) return 'cloudbase';
+  return 'supabase';
 }
 
 type TcbModule = typeof import('@cloudbase/js-sdk');
@@ -84,6 +96,12 @@ export async function fetchLedgerData(): Promise<DeviceRow[]> {
   }
 
   const supabase = await loadSupabaseClient();
+  if (!supabase) {
+    throw new Error(
+      'Supabase 未配置：请设置 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY，或改用 NEXT_PUBLIC_TARGET=cloudbase',
+    );
+  }
+
   const { data, error } = await supabase.from('ledger').select('*');
 
   if (error) throw new Error(errorMessageOf(error));

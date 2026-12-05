@@ -88,6 +88,8 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
 
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) throw new Error('Supabase 未配置，无法导入数据。');
+
       for (let index = 0; index < preview.rows.length; index += BATCH_SIZE) {
         const chunk = preview.rows.slice(index, index + BATCH_SIZE);
         const { error: insertError } = await supabase.from('ledger').insert(chunk);

@@ -307,6 +307,10 @@ function DeviceDrawerPanel({
       payload.updated_at = new Date().toISOString();
 
       const supabase = getSupabaseClient();
+      if (!supabase) {
+        setSaveError('Supabase 未配置，无法保存设备。');
+        return;
+      }
 
       if (isCreate) {
         payload.category = 'special';
@@ -348,6 +352,11 @@ function DeviceDrawerPanel({
 
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) {
+        setSaveError('Supabase 未配置，无法删除设备。');
+        return;
+      }
+
       const { error } = await supabase.from('ledger').delete().eq('id', device.id);
       if (error) {
         setSaveError(error.message || '删除失败，请稍后重试。');
