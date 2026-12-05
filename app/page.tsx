@@ -23,7 +23,13 @@ type TabKey = 'all' | 'expired' | 'soon' | 'ok';
 const BACKEND = getBackendTarget();
 const EXPLICIT_CLOUDBASE =
   (process.env.NEXT_PUBLIC_TARGET ?? '').trim().toLowerCase() === 'cloudbase';
-const CLOUDBASE_MODE = EXPLICIT_CLOUDBASE || BACKEND === 'cloudbase';
+const HAS_CLOUDBASE_ENV = Boolean(process.env.NEXT_PUBLIC_CLOUDBASE_ENV_ID);
+const CLOUDBASE_MODE = EXPLICIT_CLOUDBASE || HAS_CLOUDBASE_ENV || BACKEND === 'cloudbase';
+
+if (EXPLICIT_CLOUDBASE) {
+  console.log('当前为 CloudBase 模式，直接进入看板');
+}
+
 const BACKEND_LABEL = BACKEND === 'cloudbase' ? 'CloudBase' : 'Supabase';
 
 const RANK: Record<string, number> = { expired: 0, soon: 1, ok: 2, unknown: 3 };

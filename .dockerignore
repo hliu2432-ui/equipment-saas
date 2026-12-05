@@ -1,0 +1,7 @@
+node_modules
+.next
+npm-debug.log*
+
+# 不要把本地 Supabase 配置打进 CloudBase 镜像
+.env.local
+.env.*.local

@@ -21,14 +21,18 @@ export function getBackendTarget(): BackendTarget {
 
   if (target === 'cloudbase') return 'cloudbase';
 
-  // 即使构建时残留 NEXT_PUBLIC_TARGET=supabase，只要没有 Supabase 配置、
-  // 但配置了 CloudBase，就自动切到 CloudBase，避免继续弹出 Supabase 登录框。
-  if (target === 'supabase') {
-    return !hasSupabase && hasCloudBase ? 'cloudbase' : 'supabase';
-  }
+  // 只要 CloudBase 环境变量存在，就优先走 CloudBase。
+  // 这样 CloudBase 部署即使残留 NEXT_PUBLIC_TARGET=supabase 或同时存在
+  // Supabase 变量，也不会再进入 Supabase 登录分支。
+  if (hasCloudBase) return 'cloudbase';
 
-  if (!hasSupabase && hasCloudBase) return 'cloudbase';
-  return 'supabase';
+  if (target === 'supabase') {
+    return hasSupabase ? 'supabase' : 'cloudbase';
+  }
+  if (hasSupabase) return 'supabase';
+
+  // 没有任何显式配置时按 CloudBase 处理，避免云托管环境误弹 Supabase 登录
+  return 'cloudbase';
 }
 
 type TcbModule = typeof import('@cloudbase/js-sdk');
