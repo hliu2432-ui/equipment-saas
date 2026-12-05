@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { supabase } from '../lib/supabaseClient';
+import { getSupabaseClient } from '../lib/supabaseClient';
 import { FIELD_LABELS } from '../lib/deviceSchema';
 import { buildImportPreview, buildImportPreviewFromTable, type ImportPreview } from '../lib/importLedger';
 import { parseWorkbookToTable } from '../lib/xlsxImport';
@@ -87,6 +87,7 @@ export default function ImportDialog({ onClose, onRefresh }: ImportDialogProps) 
     setImported(0);
 
     try {
+      const supabase = getSupabaseClient();
       for (let index = 0; index < preview.rows.length; index += BATCH_SIZE) {
         const chunk = preview.rows.slice(index, index + BATCH_SIZE);
         const { error: insertError } = await supabase.from('ledger').insert(chunk);

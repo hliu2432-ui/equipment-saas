@@ -27,9 +27,9 @@ function errorMessageOf(error: unknown): string {
 }
 
 /** Supabase 客户端按需加载，CloudBase 构建不需要 Supabase 环境变量 */
-async function getSupabaseClient() {
-  const { supabase } = await import('./supabaseClient');
-  return supabase;
+async function loadSupabaseClient() {
+  const { getSupabaseClient } = await import('./supabaseClient');
+  return getSupabaseClient();
 }
 
 /** CloudBase JS SDK 按需加载，避免在 Next.js 预渲染阶段执行 Node 适配器 */
@@ -83,7 +83,7 @@ export async function fetchLedgerData(): Promise<DeviceRow[]> {
     return Array.isArray(data) ? (data as DeviceRow[]) : [];
   }
 
-  const supabase = await getSupabaseClient();
+  const supabase = await loadSupabaseClient();
   const { data, error } = await supabase.from('ledger').select('*');
 
   if (error) throw new Error(errorMessageOf(error));

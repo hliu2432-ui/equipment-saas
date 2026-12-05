@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabaseClient';
+import { getSupabaseClient } from '../lib/supabaseClient';
 
 type LoginScreenProps = {
   onSuccess: (session: Session) => void;
@@ -37,6 +37,7 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
     setError(null);
 
     try {
+      const supabase = getSupabaseClient();
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,

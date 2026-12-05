@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { supabase } from '../lib/supabaseClient';
+import { getSupabaseClient } from '../lib/supabaseClient';
 
 /* ------------------------------ 类型 ------------------------------ */
 
@@ -306,6 +306,8 @@ function DeviceDrawerPanel({
       payload.device_type = isPressure ? 'pressure' : 'special';
       payload.updated_at = new Date().toISOString();
 
+      const supabase = getSupabaseClient();
+
       if (isCreate) {
         payload.category = 'special';
         payload.factory = form.use_dept || null;
@@ -345,6 +347,7 @@ function DeviceDrawerPanel({
     setSaveError(null);
 
     try {
+      const supabase = getSupabaseClient();
       const { error } = await supabase.from('ledger').delete().eq('id', device.id);
       if (error) {
         setSaveError(error.message || '删除失败，请稍后重试。');

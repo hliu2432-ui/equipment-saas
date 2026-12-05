@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '../lib/supabaseClient';
+import { getSupabaseClient } from '../lib/supabaseClient';
 
 type ChangePasswordDialogProps = {
   email: string;
@@ -59,6 +59,7 @@ export default function ChangePasswordDialog({ email, onClose }: ChangePasswordD
     setError(null);
 
     try {
+      const supabase = getSupabaseClient();
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
         setError(mapPasswordError(updateError.message));

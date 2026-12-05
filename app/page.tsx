@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabaseClient';
+import { getSupabaseClient } from '@/lib/supabaseClient';
 import { fetchLedgerData, getBackendTarget } from '@/lib/dbClient';
 import {
   getDepartments,
@@ -95,7 +95,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (BACKEND !== 'supabase') return;
+
     let active = true;
+    const supabase = getSupabaseClient();
 
     void supabase.auth.getSession().then(({ data }) => {
       if (active) applySession(data.session);
@@ -131,7 +134,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (BACKEND === 'supabase' && !session) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRows();
   }, [session, loadRows]);
@@ -187,7 +190,7 @@ export default function Home() {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
-      await supabase.auth.signOut();
+      await getSupabaseClient().auth.signOut();
     } catch {
       // 网络异常时仍然清理本地界面状态
     }
@@ -206,8 +209,10 @@ export default function Home() {
     setKeyword('');
   };
 
-  if (session === undefined) return <FullScreenLoader />;
-  if (!session) return <LoginScreen onSuccess={handleSignedIn} />;
+  if (BACKEND === 'supabase') {
+    if (session === undefined) return <FullScreenLoader />;
+    if (!session) return <LoginScreen onSuccess={handleSignedIn} />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -238,27 +243,37 @@ export default function Home() {
 
           <div className="ml-auto flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="hidden text-xs text-slate-400 lg:inline">{updatedLabel}</span>
-            <div className="hidden items-center gap-2 md:flex">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600">
-                {initial}
+
+            {BACKEND === 'supabase' ? (
+              <>
+                <div className="hidden items-center gap-2 md:flex">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600">
+                    {initial}
+                  </span>
+                  <span className="max-w-[180px] truncate text-xs text-slate-500">{email}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPwdOpen(true)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
+                >
+                  修改密码
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  disabled={signingOut}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {signingOut ? '退出中…' : '退出登录'}
+                </button>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                CloudBase · 匿名访问
               </span>
-              <span className="max-w-[180px] truncate text-xs text-slate-500">{email}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPwdOpen(true)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-            >
-              修改密码
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              disabled={signingOut}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {signingOut ? '退出中…' : '退出登录'}
-            </button>
+            )}
           </div>
         </div>
       </header>
@@ -488,7 +503,9 @@ export default function Home() {
         />
       ) : null}
       {importOpen ? <ImportDialog onClose={() => setImportOpen(false)} onRefresh={loadRows} /> : null}
-      {pwdOpen ? <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} /> : null}
+      {BACKEND === 'supabase' && pwdOpen ? (
+        <ChangePasswordDialog email={email} onClose={() => setPwdOpen(false)} />
+      ) : null}
     </div>
   );
 }
